@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GRAVITY ISLES — a voxel sandbox where you fall up</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b142c'/%3E%3Cpath d='M16 5l7 11-7 11-7-11z' fill='%237ef0ff'/%3E%3C/svg%3E">
+<meta name="description" content="GRAVITY ISLES: mine, build and explore a floating voxel archipelago. Press E to flip gravity and fall up onto the inverted island.">
+<style>
+  :root{
+    --ink:#eaf4ff;
+    --dim:rgba(234,244,255,.72);
+    --cyan:#7ef0ff;
+    --gold:#ffd94d;
+    --panel:rgba(7,13,31,.66);
+    --line:rgba(255,255,255,.16);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#081026;color:var(--ink);
+    font-family:'Segoe UI',system-ui,-apple-system,'Helvetica Neue',sans-serif;
+    -webkit-font-smoothing:antialiased}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+  .hidden{display:none!important}
+
+  /* HUD ------------------------------------------------------------- */
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:5}
+  #vignette{position:absolute;inset:0;
+    background:radial-gradient(ellipse at 50% 46%,transparent 52%,rgba(3,7,18,.38) 100%)}
+  #cross{position:absolute;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%)}
+  #cross:before,#cross:after{content:'';position:absolute;background:rgba(255,255,255,.92);
+    box-shadow:0 0 4px rgba(0,0,0,.9)}
+  #cross:before{left:12px;top:2px;width:2px;height:22px}
+  #cross:after{top:12px;left:2px;width:22px;height:2px}
+  #cross i{position:absolute;left:11px;top:11px;width:4px;height:4px;border-radius:50%;
+    background:var(--gold);box-shadow:0 0 8px var(--gold)}
+
+  #topbar{position:absolute;top:16px;left:18px;right:18px;display:flex;
+    justify-content:space-between;align-items:flex-start;gap:14px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:12px 16px;backdrop-filter:blur(8px);box-shadow:0 10px 30px rgba(0,0,0,.28)}
+  #scorePanel{min-width:252px}
+  .eyebrow{font-size:10px;font-weight:800;letter-spacing:.2em;opacity:.72;text-transform:uppercase}
+  #scoreRow{display:flex;align-items:baseline;gap:12px;margin-top:2px}
+  #scoreV{font-size:36px;font-weight:900;line-height:1;letter-spacing:-.02em}
+  #goalLine{font-size:12.5px;color:var(--dim);margin-top:8px;display:flex;
+    justify-content:space-between;gap:14px}
+  #goalLine b{color:var(--ink)}
+  #bar{height:5px;border-radius:99px;background:rgba(255,255,255,.14);margin-top:7px;overflow:hidden}
+  #barFill{height:100%;width:0%;border-radius:99px;
+    background:linear-gradient(90deg,#3ad8ff,#7ef0ff 55%,#c8fbff);
+    transition:width .25s ease}
+  #grav{text-align:right;min-width:188px}
+  #gravV{display:block;font-size:21px;font-weight:900;letter-spacing:.05em;margin-top:2px}
+  #grav.normal #gravV{color:#a8ff8f}
+  #grav.flipped #gravV{color:var(--cyan);text-shadow:0 0 18px rgba(126,240,255,.45)}
+  #grav.flipped{border-color:rgba(126,240,255,.5)}
+  #gravHint{font-size:11.5px;color:var(--dim);margin-top:4px;display:block}
+  #altRow{font-size:11px;color:var(--dim);margin-top:8px;letter-spacing:.08em}
+  #altRow b{color:var(--ink);font-size:12.5px}
+
+  #msg{position:absolute;top:118px;left:50%;transform:translate(-50%,-8px);
+    font-size:17px;font-weight:800;letter-spacing:.01em;padding:10px 18px;border-radius:999px;
+    background:rgba(7,13,31,.78);border:1px solid var(--line);
+    box-shadow:0 10px 30px rgba(0,0,0,.35);opacity:0;transition:opacity .22s ease,transform .22s ease;
+    white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+  #msg.show{opacity:1;transform:translate(-50%,0)}
+  #msg.crystal{color:#bff7ff;border-color:rgba(126,240,255,.5)}
+  #msg.flipped{color:var(--cyan);border-color:rgba(126,240,255,.6)}
+
+  #hint{position:absolute;bottom:94px;left:50%;transform:translateX(-50%);
+    font-size:12px;color:var(--dim);background:rgba(7,13,31,.6);border:1px solid var(--line);
+    padding:6px 14px;border-radius:999px;white-space:nowrap;backdrop-filter:blur(6px)}
+  #hint b{color:var(--ink)}
+  #hint .k{display:inline-block;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);
+    border-radius:5px;padding:0 5px;margin:0 1px;font-weight:700;color:var(--ink)}
+
+  #hotbar{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);
+    display:flex;gap:8px;pointer-events:auto}
+  .slot{position:relative;width:56px;height:62px;border-radius:13px;
+    border:2px solid rgba(255,255,255,.24);background:rgba(7,13,31,.7);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+    transition:transform .12s ease,border-color .12s ease,box-shadow .12s ease;
+    backdrop-filter:blur(6px)}
+  .slot .swatch{width:28px;height:28px;border-radius:7px;border:1px solid rgba(255,255,255,.45);
+    box-shadow:inset 0 -6px 10px rgba(0,0,0,.25)}
+  .slot .name{font-size:9.5px;font-weight:700;letter-spacing:.02em;opacity:.8}
+  .slot .key{position:absolute;top:-7px;left:-6px;width:18px;height:18px;border-radius:50%;
+    background:#0b1430;border:1px solid rgba(255,255,255,.35);font-size:10px;font-weight:800;
+    display:flex;align-items:center;justify-content:center;color:var(--dim)}
+  .slot.active{border-color:var(--gold);transform:translateY(-7px);
+    box-shadow:0 8px 22px rgba(0,0,0,.4),0 0 0 2px rgba(255,217,77,.28)}
+  .slot.active .key{background:var(--gold);color:#241b00;border-color:var(--gold)}
+
+  /* Overlays -------------------------------------------------------- */
+  .overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;
+    text-align:center;padding:26px;
+    background:radial-gradient(ellipse at 50% 34%,rgba(13,25,58,.10) 0%,rgba(5,9,24,.46) 70%,rgba(3,6,16,.64) 100%)}
+  .card{max-width:760px;animation:rise .45s ease both}
+  @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  .badge{display:inline-block;background:var(--gold);color:#211800;font-weight:900;
+    letter-spacing:.16em;font-size:10.5px;padding:6px 13px;border-radius:999px;margin-bottom:16px;
+    box-shadow:0 8px 28px rgba(255,217,77,.22)}
+  .badge.cool{background:var(--cyan);color:#03212a;box-shadow:0 8px 28px rgba(126,240,255,.22)}
+  .badge.danger{background:#ff6b6b;color:#2a0505;box-shadow:0 8px 28px rgba(255,107,107,.22)}
+  h1{font-size:clamp(44px,8.2vw,84px);line-height:.9;letter-spacing:-.015em;font-weight:900;
+    text-shadow:0 10px 44px rgba(0,0,0,.55)}
+  h1 span{color:var(--cyan);text-shadow:0 0 36px rgba(126,240,255,.32)}
+  .sub{font-size:clamp(15px,2vw,20px);margin:16px 0 8px;font-weight:600;color:#f4f9ff}
+  .sub em{font-style:normal;color:var(--gold)}
+  .twist{font-size:14.5px;line-height:1.62;color:var(--dim);margin:10px auto 20px;max-width:610px}
+  .twist b{color:var(--ink)}
+  .twist .cyan{color:var(--cyan)}
+  .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 26px;
+    text-align:left;font-size:12.5px;color:var(--dim);background:rgba(255,255,255,.055);
+    border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin:0 auto 22px;max-width:590px}
+  .controls span{white-space:nowrap}
+  .controls b{color:var(--ink);font-weight:700}
+  kbd{display:inline-block;min-width:20px;text-align:center;background:rgba(255,255,255,.12);
+    border:1px solid rgba(255,255,255,.28);border-bottom-width:2px;border-radius:6px;
+    padding:1px 6px;font:inherit;font-size:11.5px;font-weight:800;color:var(--ink)}
+  button{pointer-events:auto;cursor:pointer;border:0;font-family:inherit;
+    background:linear-gradient(180deg,#ffe476,#ffd238);color:#241b00;
+    font-size:18px;font-weight:900;letter-spacing:.01em;padding:15px 32px;border-radius:999px;
+    box-shadow:0 12px 32px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.25) inset;
+    transition:transform .12s ease,box-shadow .12s ease}
+  button:hover{transform:translateY(-2px) scale(1.02);box-shadow:0 16px 38px rgba(0,0,0,.45)}
+  button:active{transform:translateY(0) scale(.99)}
+  .foot{margin-top:16px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;
+    color:rgba(234,244,255,.5)}
+  #lose .card h1,#win .card h1{font-size:clamp(40px,7vw,68px)}
+  .overlay .scoreline{font-size:15px;color:var(--ink);font-weight:700;margin-top:10px}
+
+  @media (max-width:720px){
+    #hint{display:none}
+    #topbar{top:10px;left:10px;right:10px}
+    #scorePanel{min-width:0}
+    #scoreV{font-size:28px}
+    #grav{min-width:0}
+    .slot{width:44px;height:52px}
+    .slot .name{display:none}
+    .controls{grid-template-columns:1fr;gap:5px}
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="vignette"></div>
+  <div id="cross"><i></i></div>
+
+  <div id="topbar">
+    <div class="panel" id="scorePanel">
+      <div class="eyebrow">Score</div>
+      <div id="scoreRow"><span id="scoreV">0</span></div>
+      <div id="goalLine"><span>Sky Crystals <b id="crys">0 / 20</b></span><span>10 to win</span></div>
+      <div id="bar"><div id="barFill"></div></div>
+    </div>
+    <div class="panel" id="grav">
+      <div class="eyebrow">Gravity</div>
+      <b id="gravV">▼ NORMAL</b>
+      <span id="gravHint">E · FLIP READY</span>
+      <div id="altRow">ALT <b id="altV">0m</b></div>
+    </div>
+  </div>
+
+  <div id="msg"></div>
+
+  <div id="hint">
+    <span class="k">WASD</span> move · <span class="k">Space</span> jump · <span class="k">Shift</span> sprint ·
+    <span class="k">L-click</span> mine · <span class="k">R-click</span> place · <span class="k">1–7</span> blocks ·
+    <span class="k">E</span> flip gravity · <span class="k">R</span> restart
+  </div>
+  <div id="hotbar"></div>
+</div>
+
+<div id="title" class="overlay">
+  <div class="card">
+    <div class="badge">Original voxel sandbox · make.fun bounty</div>
+    <h1>GRAVITY<br><span>ISLES</span></h1>
+    <p class="sub">Mine. Build. Explore. Then fall <em>up</em>.</p>
+    <p class="twist">
+      A floating archipelago where gravity is a choice. Press <b>E</b> and the world turns over —
+      you fall <b class="cyan">up</b> onto an upside-down island hanging in the sky, with its own
+      trees, caves and Sky Crystals. Collect <b>10</b> crystals to win. Don't fall off the world.
+    </p>
+    <div class="controls">
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> &nbsp;move</span>
+      <span><kbd>Mouse</kbd> &nbsp;look around</span>
+      <span><kbd>Space</kbd> &nbsp;jump · <kbd>Shift</kbd> sprint</span>
+      <span><kbd>L-click</kbd> &nbsp;mine a block</span>
+      <span><kbd>R-click</kbd> &nbsp;place selected block</span>
+      <span><kbd>1</kbd>–<kbd>7</kbd> &nbsp;choose block</span>
+      <span><kbd>E</kbd> &nbsp;flip gravity (2.5s recharge)</span>
+      <span><kbd>R</kbd> &nbsp;restart the isles</span>
+    </div>
+    <button id="startBtn">▶ &nbsp;PLAY — CLICK TO START</button>
+    <div class="foot">No downloads · Three.js r160 · original art &amp; sound</div>
+  </div>
+</div>
+
+<div id="lose" class="overlay hidden">
+  <div class="card">
+    <div class="badge danger">The void took you</div>
+    <h1>LOST IN<br><span style="color:#ff9a9a">THE SKY</span></h1>
+    <p class="scoreline" id="loseScore">Score 0 · 0 Sky Crystals collected</p>
+    <p class="twist">The isles are unforgiving. Flip gravity with <b>E</b> before you drift too far,
+      or build a bridge back to solid ground.</p>
+    <button id="againBtn">↻ &nbsp;PLAY AGAIN (R)</button>
+  </div>
+</div>
+
+<div id="win" class="overlay hidden">
+  <div class="card">
+    <div class="badge cool">10 Sky Crystals</div>
+    <h1>SKY<br><span>MASTER</span></h1>
+    <p class="sub" id="winScore">10 crystals collected!</p>
+    <p class="twist">You mastered both worlds — the one below, and the one <b>above</b>.
+      The isles are yours to mine, build and flip.</p>
+    <button id="winBtn">↻ &nbsp;PLAY AGAIN (R)</button>
+  </div>
+</div>
+
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
